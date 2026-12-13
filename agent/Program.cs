@@ -119,7 +119,7 @@ app.MapPost("/api/run", async (
 });
 
 Console.WriteLine("=======================================================");
-Console.WriteLine("  Trimble Federator Agent v1.0.0");
+Console.WriteLine("  Trimble Federation Gabotoxic Agent v1.0.0");
 Console.WriteLine("  Escuchando en: http://localhost:5179");
 Console.WriteLine("  No cierres esta ventana mientras federas modelos.");
 Console.WriteLine("=======================================================");

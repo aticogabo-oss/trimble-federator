@@ -8,7 +8,7 @@ $baseUrl = "https://$($GitHubUser.Trim()).github.io/$($RepoName.Trim())"
 $manifestPath = Join-Path $PSScriptRoot "web\manifest.json"
 
 $manifest = [ordered]@{
-    title       = "Trimble Federator"
+    title       = "Trimble Federation Gabotoxic"
     icon        = "$baseUrl/icon.svg"
     url         = "$baseUrl/index.html"
     description = "Descarga limpia sin duplicados desde Trimble Connect y federación automática para Navisworks (2024-2027+)."
