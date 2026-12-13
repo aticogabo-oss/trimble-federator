@@ -1,0 +1,265 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Trimble Federator</title>
+  <script src="https://components.connect.trimble.com/trimble-connect-workspace-api/index.js"></script>
+  <style>
+    :root {
+      --primary: #005f9e;
+      --primary-hover: #004a7c;
+      --bg: #f4f6f9;
+      --card: #ffffff;
+      --border: #d8e0e8;
+      --text: #1c2530;
+      --muted: #5b6877;
+      --ok: #137333;
+      --ok-bg: #e6f4ea;
+      --warn: #b06000;
+      --warn-bg: #fef7e0;
+      --err: #c5221f;
+      --err-bg: #fce8e6;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 16px;
+      font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      font-size: 14px;
+    }
+    .container {
+      max-width: 900px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 10px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px 18px;
+    }
+    .title-group { display: flex; align-items: center; gap: 12px; }
+    .title-group h1 { margin: 0; font-size: 18px; }
+    .title-group p { margin: 2px 0 0; color: var(--muted); font-size: 12px; }
+    .badges { display: flex; gap: 8px; flex-wrap: wrap; }
+    .badge {
+      padding: 5px 10px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .badge.ok { background: var(--ok-bg); color: var(--ok); }
+    .badge.warn { background: var(--warn-bg); color: var(--warn); }
+    .badge.err { background: var(--err-bg); color: var(--err); }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 16px 18px;
+    }
+    .card h2 {
+      margin: 0 0 12px;
+      font-size: 15px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 12px;
+    }
+    label {
+      display: block;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--muted);
+      margin-bottom: 4px;
+    }
+    input[type="text"], select {
+      width: 100%;
+      padding: 8px 10px;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      font-size: 13px;
+      background: #fff;
+    }
+    .btn-row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
+    button {
+      border: none;
+      border-radius: 6px;
+      padding: 9px 14px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.15s;
+    }
+    button.primary { background: var(--primary); color: #fff; }
+    button.primary:hover:not(:disabled) { background: var(--primary-hover); }
+    button.secondary { background: #e8eef5; color: var(--text); }
+    button.secondary:hover:not(:disabled) { background: #d8e2ee; }
+    button:disabled { opacity: 0.55; cursor: not-allowed; }
+    .folder-list {
+      max-height: 220px;
+      overflow-y: auto;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 8px;
+      background: #fafbfd;
+    }
+    .folder-item {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 5px 6px;
+      border-radius: 4px;
+    }
+    .folder-item:hover { background: #eef3f8; }
+    .ext-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
+    .chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 4px 10px;
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      background: #fff;
+      font-size: 12px;
+      cursor: pointer;
+    }
+    .log-box {
+      background: #0f172a;
+      color: #e2e8f0;
+      font-family: Consolas, Monaco, monospace;
+      font-size: 12px;
+      padding: 12px;
+      border-radius: 8px;
+      height: 210px;
+      overflow-y: auto;
+      white-space: pre-wrap;
+      line-height: 1.45;
+    }
+    .notice {
+      background: var(--warn-bg);
+      color: var(--warn);
+      border: 1px solid #f5d380;
+      border-radius: 8px;
+      padding: 10px 12px;
+      font-size: 13px;
+      display: none;
+    }
+    .checkbox-inline {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-top: 10px;
+      font-size: 13px;
+      color: var(--text);
+      font-weight: 500;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="header">
+      <div class="title-group">
+        <img src="./icon.svg" alt="Icono" width="38" height="38" />
+        <div>
+          <h1>Trimble Federator</h1>
+          <p id="projectSubtitle">Conectando con Trimble Connect...</p>
+        </div>
+      </div>
+      <div class="badges">
+        <span id="tcStatus" class="badge warn">Trimble: Conectando...</span>
+        <span id="agentStatus" class="badge warn">Agente PC: Verificando...</span>
+      </div>
+    </div>
+
+    <div id="agentNotice" class="notice">
+      <strong>Agente local no detectado en tu PC.</strong>
+      Ejecuta <code>TrimbleFederatorAgent.exe</code> en Windows y pulsa <em>Reconectar Agente</em>.
+    </div>
+
+    <div class="card">
+      <h2>
+        1. Carpetas del Proyecto
+        <button id="btnLoadFolders" class="secondary" type="button">Cargar / Actualizar Carpetas</button>
+      </h2>
+      <div id="folderList" class="folder-list">
+        <div style="color:#5b6877; padding:8px;">Pulsa "Cargar / Actualizar Carpetas" para listar las carpetas de Trimble Connect.</div>
+      </div>
+
+      <div style="margin-top:12px;">
+        <label>Formatos de modelo a incluir:</label>
+        <div class="ext-chips" id="extChips">
+          <label class="chip"><input type="checkbox" value=".ifc" checked /> .ifc</label>
+          <label class="chip"><input type="checkbox" value=".rvt" checked /> .rvt</label>
+          <label class="chip"><input type="checkbox" value=".dwg" checked /> .dwg</label>
+          <label class="chip"><input type="checkbox" value=".nwc" checked /> .nwc</label>
+          <label class="chip"><input type="checkbox" value=".nwd" checked /> .nwd</label>
+          <label class="chip"><input type="checkbox" value=".dgn" /> .dgn</label>
+          <label class="chip"><input type="checkbox" value=".skp" /> .skp</label>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>2. Configuración de Descarga y Federación (Navisworks)</h2>
+      <div class="grid">
+        <div>
+          <label for="outputDir">Carpeta local de descarga</label>
+          <input id="outputDir" type="text" value="C:\TrimbleFederado" />
+        </div>
+        <div>
+          <label for="outputName">Nombre del archivo federado</label>
+          <input id="outputName" type="text" value="Modelo_Federado" />
+        </div>
+        <div>
+          <label for="outputFormat">Formato de salida</label>
+          <select id="outputFormat">
+            <option value=".nwd" selected>NWD (Federado completo compartible)</option>
+            <option value=".nwf">NWF (Federado vinculado a modelos locales)</option>
+          </select>
+        </div>
+        <div>
+          <label for="navisVersion">Versión de Navisworks instalada</label>
+          <select id="navisVersion">
+            <option value="">Detectando versiones...</option>
+          </select>
+        </div>
+      </div>
+
+      <label class="checkbox-inline">
+        <input id="openAfter" type="checkbox" checked />
+        Abrir automáticamente el modelo federado en Navisworks al finalizar
+      </label>
+
+      <div class="btn-row">
+        <button id="btnFederate" class="primary" type="button" disabled>Descargar Limpio y Federar en Navisworks</button>
+        <button id="btnDownloadOnly" class="secondary" type="button" disabled>Solo Descargar (Sin Federar)</button>
+        <button id="btnRetryAgent" class="secondary" type="button">Reconectar Agente PC</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>3. Registro de Actividad</h2>
+      <div id="logBox" class="log-box">Listo. Esperando conexión con Trimble Connect y el Agente Local...</div>
+    </div>
+  </div>
+
+  <script src="./app.js"></script>
+</body>
+</html>
