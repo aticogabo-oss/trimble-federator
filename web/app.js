@@ -263,6 +263,6 @@ els.btnFederate.addEventListener("click", () => runJob(true));
 els.btnDownloadOnly.addEventListener("click", () => runJob(false));
 
 (async () => {
-  await checkAgent();
-  await connectTrimble();
+  connectTrimble();
+  checkAgent();
 })();
