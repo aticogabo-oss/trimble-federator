@@ -80,19 +80,32 @@ async function checkAgent() {
 
 async function connectTrimble() {
   try {
-    if (!window.WorkspaceAPI) {
-      throw new Error("WorkspaceAPI no cargó. Abre esta pantalla dentro de Trimble Connect Web.");
+    const WS = window.TrimbleConnectWorkspace || window.WorkspaceAPI;
+    if (!WS) {
+      throw new Error("TrimbleConnectWorkspace no cargó. Abre esta pantalla dentro de Trimble Connect Web.");
     }
 
-    state.api = await window.WorkspaceAPI.connect(window.parent, (event, args) => {
+    state.api = await WS.connect(window.parent, (event, args) => {
       if (event === "extension.accessToken" && args?.data) {
         state.accessToken = args.data;
         setBadge(els.tcStatus, "ok", "Trimble: Token activo");
         log("Token de sesión recibido desde Trimble Connect.");
         updateActionButtons();
         loadFolders();
+      } else if (event === "extension.command") {
+        log(`Comando recibido: ${args?.data || "open_federator"}`);
       }
-    });
+    }, 30000);
+
+    try {
+      await state.api.ui.setMenu({
+        title: "Trimble Federation Gabotoxic",
+        icon: "https://aticogabo-oss.github.io/trimble-federator/icon.svg",
+        command: "open_federator"
+      });
+    } catch (menuErr) {
+      log(`Aviso al registrar menú lateral: ${menuErr.message}`);
+    }
 
     state.project = await state.api.project.getProject();
     els.projectSubtitle.textContent = `${state.project.name || "Proyecto"} (ID: ${state.project.id} | Región: ${state.project.location || "auto"})`;
