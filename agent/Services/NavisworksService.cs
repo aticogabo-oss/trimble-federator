@@ -72,12 +72,14 @@ public class NavisworksService
         var federatedPath = Path.Combine(outputDirectory, safeName + ext);
         var listFilePath = Path.Combine(outputDirectory, "_navisworks_input_list.txt");
 
-        await File.WriteAllLinesAsync(listFilePath, inputFiles, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false), ct);
+        await File.WriteAllLinesAsync(listFilePath, inputFiles, new UTF8Encoding(encoderShouldEmitUTF8Identifier: true), ct);
 
+        // FiletoolsTaskRunner.exe requires strict flag order: /i <in> /of <out> [/view] [/over] [/lang <lang>]
         var args = new StringBuilder();
-        args.Append($"/i \"{listFilePath}\" /of \"{federatedPath}\" /over /lang es-ES");
+        args.Append($"/i \"{listFilePath}\" /of \"{federatedPath}\"");
         if (openAfter)
             args.Append(" /view");
+        args.Append(" /over /lang es-ES");
 
         logs.Add($"Ejecutando Navisworks Batch Runner: {Path.GetFileName(Path.GetDirectoryName(runnerPath))}");
         logs.Add($"Uniendo {inputFiles.Count} archivos en: {federatedPath}");
@@ -108,8 +110,8 @@ public class NavisworksService
         if (!string.IsNullOrWhiteSpace(stdErr))
             logs.Add($"[Navisworks Error] {stdErr.Trim()}");
 
-        if (process.ExitCode != 0 && !File.Exists(federatedPath))
-            throw new InvalidOperationException($"Navisworks devolvió código de salida {process.ExitCode}.");
+        if (!File.Exists(federatedPath))
+            throw new InvalidOperationException($"Navisworks terminó (código {process.ExitCode}) pero no se creó el archivo federado. Revisa los logs de [Navisworks].");
 
         logs.Add("Federación en Navisworks completada correctamente.");
         return federatedPath;
