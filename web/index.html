@@ -189,8 +189,11 @@
     </div>
 
     <div id="agentNotice" class="notice">
-      <strong>Agente local no detectado en tu PC.</strong>
-      Ejecuta <code>TrimbleFederatorAgent.exe</code> en Windows y pulsa <em>Reconectar Agente</em>.
+      <strong>El navegador restringe la conexión directa del iframe con tu PC (o el Agente no está abierto).</strong>
+      Asegúrate de tener abierto <code>TrimbleFederatorAgent.exe</code> y pulsa el botón de abajo para abrir el panel local con tu sesión ya conectada (sin bloqueos de Edge/Chrome):
+      <div class="btn-row" style="margin-top:8px;">
+        <button id="btnOpenLocal" class="primary" type="button">Abrir Consola Local en mi PC (Recomendado)</button>
+      </div>
     </div>
 
     <div class="card">
@@ -260,6 +263,6 @@
     </div>
   </div>
 
-  <script src="./app.js?v=3"></script>
+  <script src="./app.js?v=4"></script>
 </body>
 </html>

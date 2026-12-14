@@ -11,6 +11,9 @@ builder.Services.AddSingleton<NavisworksService>();
 
 var app = builder.Build();
 
+app.UseDefaultFiles();
+app.UseStaticFiles();
+
 // CORS + Private Network Access (allows GitHub Pages / Trimble Connect Web to call http://localhost:5179)
 app.Use(async (context, next) =>
 {

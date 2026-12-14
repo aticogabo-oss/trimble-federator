@@ -1,4 +1,5 @@
-const AGENT_URL = "http://localhost:5179";
+const IS_LOCAL_HOST = window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1";
+const AGENT_URL = IS_LOCAL_HOST ? window.location.origin : "http://localhost:5179";
 
 const state = {
   api: null,
@@ -23,6 +24,7 @@ const els = {
   btnFederate: document.getElementById("btnFederate"),
   btnDownloadOnly: document.getElementById("btnDownloadOnly"),
   btnRetryAgent: document.getElementById("btnRetryAgent"),
+  btnOpenLocal: document.getElementById("btnOpenLocal"),
   logBox: document.getElementById("logBox")
 };
 
@@ -257,12 +259,68 @@ async function runJob(federate) {
   }
 }
 
+function openLocalConsole() {
+  if (!state.accessToken || !state.project) {
+    log("Espera a que Trimble Connect confirme tu sesión antes de abrir la consola local.");
+    return;
+  }
+  const params = new URLSearchParams({
+    projectId: state.project.id || "",
+    projectName: state.project.name || "",
+    region: state.project.location || "",
+    token: state.accessToken
+  });
+  const targetUrl = `http://localhost:5179/#${params.toString()}`;
+  window.open(targetUrl, "_blank", "noopener");
+  log("Consola local abierta en una pestaña nueva (http://localhost:5179).");
+}
+
+async function initFromLocalHash() {
+  const hash = window.location.hash.replace(/^#/, "");
+  if (!hash) return false;
+
+  const params = new URLSearchParams(hash);
+  const token = params.get("token");
+  const projectId = params.get("projectId");
+  const projectName = params.get("projectName") || "Proyecto Trimble";
+  const region = params.get("region") || "northAmerica";
+
+  if (!token || !projectId) return false;
+
+  // Limpiar el token de la barra de direcciones por seguridad
+  window.history.replaceState(null, "", window.location.pathname);
+
+  state.accessToken = token;
+  state.project = { id: projectId, name: projectName, location: region };
+
+  els.projectSubtitle.textContent = `${projectName} (ID: ${projectId} | Región: ${region})`;
+  const safeName = projectName.replace(/[<>:"/\\|?*]+/g, "_").trim().slice(0, 40);
+  els.outputDir.value = `C:\\TrimbleFederado\\${safeName}`;
+  els.outputName.value = `Federado_${safeName}`;
+
+  setBadge(els.tcStatus, "ok", "Trimble: Sesión recibida");
+  log(`Sesión recibida desde Trimble Connect para: ${projectName} (${projectId}).`);
+  updateActionButtons();
+  await loadFolders();
+  return true;
+}
+
 els.btnRetryAgent.addEventListener("click", checkAgent);
+els.btnOpenLocal.addEventListener("click", openLocalConsole);
 els.btnLoadFolders.addEventListener("click", loadFolders);
 els.btnFederate.addEventListener("click", () => runJob(true));
 els.btnDownloadOnly.addEventListener("click", () => runJob(false));
 
 (async () => {
-  connectTrimble();
-  checkAgent();
+  if (IS_LOCAL_HOST) {
+    await checkAgent();
+    const loadedFromHash = await initFromLocalHash();
+    if (!loadedFromHash) {
+      setBadge(els.tcStatus, "warn", "Trimble: Abre desde Trimble Connect");
+      els.projectSubtitle.textContent = "Abre 'Trimble Federation Gabotoxic' en Trimble Connect y pulsa 'Abrir Consola Local en mi PC'.";
+    }
+  } else {
+    connectTrimble();
+    checkAgent();
+  }
 })();
