@@ -6,7 +6,10 @@ const state = {
   accessToken: null,
   project: null,
   agentReady: false,
-  folders: []
+  folders: [],
+  activeJobId: null,
+  pollTimer: null,
+  logCursor: 0
 };
 
 const els = {
@@ -19,12 +22,20 @@ const els = {
   outputName: document.getElementById("outputName"),
   outputFormat: document.getElementById("outputFormat"),
   navisVersion: document.getElementById("navisVersion"),
+  preferLightweight: document.getElementById("preferLightweight"),
   openAfter: document.getElementById("openAfter"),
+  btnSelectAll: document.getElementById("btnSelectAll"),
+  btnSelectNone: document.getElementById("btnSelectNone"),
   btnLoadFolders: document.getElementById("btnLoadFolders"),
   btnFederate: document.getElementById("btnFederate"),
   btnDownloadOnly: document.getElementById("btnDownloadOnly"),
+  btnCancel: document.getElementById("btnCancel"),
   btnRetryAgent: document.getElementById("btnRetryAgent"),
   btnOpenLocal: document.getElementById("btnOpenLocal"),
+  progressWrap: document.getElementById("progressWrap"),
+  progressStage: document.getElementById("progressStage"),
+  progressPct: document.getElementById("progressPct"),
+  progressFill: document.getElementById("progressFill"),
   logBox: document.getElementById("logBox")
 };
 
@@ -34,15 +45,30 @@ function log(msg) {
   els.logBox.scrollTop = els.logBox.scrollHeight;
 }
 
+function appendRawLogs(lines) {
+  if (!lines || !lines.length) return;
+  els.logBox.textContent += "\n" + lines.join("\n");
+  els.logBox.scrollTop = els.logBox.scrollHeight;
+}
+
 function setBadge(el, kind, text) {
   el.className = `badge ${kind}`;
   el.textContent = text;
 }
 
+function setProgress(stage, pct) {
+  els.progressWrap.style.display = "block";
+  els.progressStage.textContent = stage;
+  els.progressPct.textContent = `${pct}%`;
+  els.progressFill.style.width = `${pct}%`;
+}
+
 function updateActionButtons() {
-  const ready = Boolean(state.agentReady && state.accessToken && state.project);
+  const running = Boolean(state.activeJobId);
+  const ready = Boolean(state.agentReady && state.accessToken && state.project && !running);
   els.btnFederate.disabled = !ready;
   els.btnDownloadOnly.disabled = !ready;
+  els.btnCancel.disabled = !running;
 }
 
 async function checkAgent() {
@@ -75,7 +101,7 @@ async function checkAgent() {
     state.agentReady = false;
     els.agentNotice.style.display = "block";
     setBadge(els.agentStatus, "err", "Agente PC: Desconectado");
-    log("No se pudo conectar con el Agente Local en http://localhost:5179. Inicia TrimbleFederatorAgent.exe.");
+    log("No se pudo conectar directamente con el Agente Local en http://localhost:5179.");
   }
   updateActionButtons();
 }
@@ -144,7 +170,6 @@ async function connectTrimble() {
 
 async function loadFolders() {
   if (!state.agentReady || !state.accessToken || !state.project) {
-    log("Esperando conexión completa (Trimble + Agente PC) para listar carpetas...");
     return;
   }
 
@@ -210,7 +235,7 @@ function getSelectedFolderIds() {
   return Array.from(document.querySelectorAll(".folder-cb:checked")).map((i) => i.value);
 }
 
-async function runJob(federate) {
+async function startJob(federate) {
   const extensions = getSelectedExtensions();
   const folderIds = getSelectedFolderIds();
 
@@ -219,12 +244,11 @@ async function runJob(federate) {
     return;
   }
 
-  els.btnFederate.disabled = true;
-  els.btnDownloadOnly.disabled = true;
-  log(federate ? "Iniciando descarga limpia y federación en Navisworks..." : "Iniciando descarga limpia...");
-
   try {
-    const res = await fetch(`${AGENT_URL}/api/run`, {
+    state.logCursor = 0;
+    setProgress("Iniciando proceso...", 2);
+
+    const res = await fetch(`${AGENT_URL}/api/jobs/start`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -238,24 +262,73 @@ async function runJob(federate) {
         outputFormat: els.outputFormat.value,
         navisworksRunnerPath: els.navisVersion.value,
         federate,
-        openAfter: els.openAfter.checked
+        openAfter: els.openAfter.checked,
+        preferLightweight: els.preferLightweight.checked
       })
     });
 
     const data = await res.json();
     if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
 
-    (data.logs || []).forEach((line) => log(line));
-    log(
-      `Resumen: ${data.downloadedCount} descargados, ${data.skippedCount} sin cambios (omitidos), ${data.totalFiles} archivos totales.`
-    );
-    if (data.federatedOutputPath) {
-      log(`Modelo federado generado en: ${data.federatedOutputPath}`);
+    state.activeJobId = data.jobId;
+    updateActionButtons();
+    pollJobStatus();
+  } catch (err) {
+    log(`Error iniciando proceso: ${err.message}`);
+    updateActionButtons();
+  }
+}
+
+async function pollJobStatus() {
+  if (!state.activeJobId) return;
+
+  try {
+    const res = await fetch(`${AGENT_URL}/api/jobs/${state.activeJobId}?since=${state.logCursor}`);
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+
+    if (data.logs && data.logs.length > 0) {
+      appendRawLogs(data.logs);
+      state.logCursor += data.logs.length;
+    }
+
+    setProgress(data.stage || "Procesando...", data.percent ?? 0);
+
+    if (data.state === "running") {
+      state.pollTimer = setTimeout(pollJobStatus, 1200);
+      return;
+    }
+
+    state.activeJobId = null;
+    updateActionButtons();
+
+    if (data.state === "completed") {
+      log(
+        `Resumen final: ${data.downloadedCount} descargados, ${data.skippedCount} sin cambios, ${data.omittedDuplicatesCount} nativos duplicados omitidos, ${data.totalFiles} archivos procesados.`
+      );
+      if (data.federatedOutputPath) {
+        log(`Modelo federado listo en: ${data.federatedOutputPath}`);
+      }
+    } else if (data.state === "cancelled") {
+      log("Proceso cancelado por el usuario.");
+    } else if (data.state === "failed") {
+      log(`El proceso falló: ${data.error || "Error desconocido"}`);
     }
   } catch (err) {
-    log(`Error en el proceso: ${err.message}`);
-  } finally {
+    log(`Error consultando estado del proceso: ${err.message}`);
+    state.activeJobId = null;
     updateActionButtons();
+  }
+}
+
+async function cancelActiveJob() {
+  if (!state.activeJobId) return;
+  els.btnCancel.disabled = true;
+  try {
+    await fetch(`${AGENT_URL}/api/jobs/${state.activeJobId}/cancel`, { method: "POST" });
+    log("Solicitud de cancelación enviada al Agente PC...");
+  } catch (err) {
+    log(`No se pudo cancelar: ${err.message}`);
   }
 }
 
@@ -287,7 +360,6 @@ async function initFromLocalHash() {
 
   if (!token || !projectId) return false;
 
-  // Limpiar el token de la barra de direcciones por seguridad
   window.history.replaceState(null, "", window.location.pathname);
 
   state.accessToken = token;
@@ -305,11 +377,18 @@ async function initFromLocalHash() {
   return true;
 }
 
+els.btnSelectAll.addEventListener("click", () => {
+  document.querySelectorAll(".folder-cb").forEach((cb) => { cb.checked = true; });
+});
+els.btnSelectNone.addEventListener("click", () => {
+  document.querySelectorAll(".folder-cb").forEach((cb) => { cb.checked = false; });
+});
 els.btnRetryAgent.addEventListener("click", checkAgent);
 els.btnOpenLocal.addEventListener("click", openLocalConsole);
 els.btnLoadFolders.addEventListener("click", loadFolders);
-els.btnFederate.addEventListener("click", () => runJob(true));
-els.btnDownloadOnly.addEventListener("click", () => runJob(false));
+els.btnFederate.addEventListener("click", () => startJob(true));
+els.btnDownloadOnly.addEventListener("click", () => startJob(false));
+els.btnCancel.addEventListener("click", cancelActiveJob);
 
 (async () => {
   if (IS_LOCAL_HOST) {

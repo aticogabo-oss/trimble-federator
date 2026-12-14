@@ -111,7 +111,34 @@
     button.primary:hover:not(:disabled) { background: var(--primary-hover); }
     button.secondary { background: #e8eef5; color: var(--text); }
     button.secondary:hover:not(:disabled) { background: #d8e2ee; }
+    button.danger { background: var(--err); color: #fff; }
+    button.danger:hover:not(:disabled) { background: #a51c19; }
     button:disabled { opacity: 0.55; cursor: not-allowed; }
+    .progress-wrap {
+      display: none;
+      margin-bottom: 10px;
+    }
+    .progress-meta {
+      display: flex;
+      justify-content: space-between;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text);
+      margin-bottom: 5px;
+    }
+    .progress-track {
+      width: 100%;
+      height: 10px;
+      background: #e2e8f0;
+      border-radius: 999px;
+      overflow: hidden;
+    }
+    .progress-fill {
+      height: 100%;
+      width: 0%;
+      background: var(--primary);
+      transition: width 0.25s ease;
+    }
     .folder-list {
       max-height: 220px;
       overflow-y: auto;
@@ -199,7 +226,11 @@
     <div class="card">
       <h2>
         1. Carpetas del Proyecto
-        <button id="btnLoadFolders" class="secondary" type="button">Cargar / Actualizar Carpetas</button>
+        <span style="display:flex; gap:6px;">
+          <button id="btnSelectAll" class="secondary" type="button">Todas</button>
+          <button id="btnSelectNone" class="secondary" type="button">Ninguna</button>
+          <button id="btnLoadFolders" class="secondary" type="button">Actualizar</button>
+        </span>
       </h2>
       <div id="folderList" class="folder-list">
         <div style="color:#5b6877; padding:8px;">Pulsa "Cargar / Actualizar Carpetas" para listar las carpetas de Trimble Connect.</div>
@@ -246,6 +277,11 @@
       </div>
 
       <label class="checkbox-inline">
+        <input id="preferLightweight" type="checkbox" checked />
+        Modo rápido: omitir .rvt / .dwg pesados si ya existe su versión ligera (.nwc / .ifc) en la misma carpeta
+      </label>
+
+      <label class="checkbox-inline">
         <input id="openAfter" type="checkbox" checked />
         Abrir automáticamente el modelo federado en Navisworks al finalizar
       </label>
@@ -253,16 +289,26 @@
       <div class="btn-row">
         <button id="btnFederate" class="primary" type="button" disabled>Descargar Limpio y Federar en Navisworks</button>
         <button id="btnDownloadOnly" class="secondary" type="button" disabled>Solo Descargar (Sin Federar)</button>
+        <button id="btnCancel" class="danger" type="button" disabled>Cancelar Proceso</button>
         <button id="btnRetryAgent" class="secondary" type="button">Reconectar Agente PC</button>
       </div>
     </div>
 
     <div class="card">
-      <h2>3. Registro de Actividad</h2>
+      <h2>3. Registro de Actividad (En Vivo)</h2>
+      <div id="progressWrap" class="progress-wrap">
+        <div class="progress-meta">
+          <span id="progressStage">Preparando...</span>
+          <span id="progressPct">0%</span>
+        </div>
+        <div class="progress-track">
+          <div id="progressFill" class="progress-fill"></div>
+        </div>
+      </div>
       <div id="logBox" class="log-box">Listo. Esperando conexión con Trimble Connect y el Agente Local...</div>
     </div>
   </div>
 
-  <script src="./app.js?v=4"></script>
+  <script src="./app.js?v=5"></script>
 </body>
 </html>

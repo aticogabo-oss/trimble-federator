@@ -17,7 +17,8 @@ public record RunJobRequest(
     string OutputFormat,
     string? NavisworksRunnerPath,
     bool Federate,
-    bool OpenAfter
+    bool OpenAfter,
+    bool PreferLightweight = true
 );
 
 public record TrimbleItem(
@@ -38,10 +39,16 @@ public record SyncManifestEntry(
     DateTime UpdatedUtc
 );
 
-public record RunJobResponse(
+public record JobStatusDto(
+    string JobId,
+    string State,
+    string Stage,
+    int Percent,
     int DownloadedCount,
     int SkippedCount,
+    int OmittedDuplicatesCount,
     int TotalFiles,
     string? FederatedOutputPath,
+    string? Error,
     List<string> Logs
 );

@@ -1,6 +1,6 @@
 agent/bin/
 agent/obj/
 agent/publish/
-agent/dist/
+agent/dist*/
 .vs/
 *.user

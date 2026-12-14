@@ -22,6 +22,16 @@ public class TrimbleApiService
         "https://app32.connect.trimble.com/tc/api/2.0"
     ];
 
+    private static readonly HashSet<string> HeavyNativeExts = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ".rvt", ".dwg"
+    };
+
+    private static readonly HashSet<string> LightweightExts = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ".nwc", ".nwd", ".ifc"
+    };
+
     public TrimbleApiService(HttpClient http)
     {
         _http = http;
@@ -53,6 +63,7 @@ public class TrimbleApiService
         Exception? lastError = null;
         foreach (var baseUrl in candidates)
         {
+            ct.ThrowIfCancellationRequested();
             try
             {
                 using var req = CreateRequest(HttpMethod.Get, $"{baseUrl}/projects/{projectId}", accessToken);
@@ -63,10 +74,10 @@ public class TrimbleApiService
                 using var doc = JsonDocument.Parse(await res.Content.ReadAsStringAsync(ct));
                 if (doc.RootElement.TryGetProperty("rootId", out var rootIdEl) && rootIdEl.ValueKind == JsonValueKind.String)
                 {
-                    var rootId = rootIdEl.GetString()!;
-                    return (baseUrl, rootId);
+                    return (baseUrl, rootIdEl.GetString()!);
                 }
             }
+            catch (OperationCanceledException) { throw; }
             catch (Exception ex)
             {
                 lastError = ex;
@@ -101,6 +112,7 @@ public class TrimbleApiService
         List<FolderItemDto> acc,
         CancellationToken ct)
     {
+        ct.ThrowIfCancellationRequested();
         var items = await GetFolderItemsAsync(baseUrl, accessToken, folderId, ct);
         foreach (var item in items.Where(i => string.Equals(i.Type, "FOLDER", StringComparison.OrdinalIgnoreCase)))
         {
@@ -110,18 +122,21 @@ public class TrimbleApiService
         }
     }
 
-    public async Task<(int Downloaded, int Skipped, List<string> LocalFiles)> DownloadCleanAsync(
+    public async Task<List<string>> DownloadCleanAsync(
         string accessToken,
         string projectId,
         string? region,
         List<string>? selectedFolderIds,
         HashSet<string> allowedExtensions,
+        bool preferLightweight,
         string outputDirectory,
-        List<string> logs,
+        bool willFederate,
+        JobState job,
         CancellationToken ct = default)
     {
+        job.SetProgress("Conectando con Trimble Connect...", 3);
         var (baseUrl, rootId) = await ResolveProjectRootAsync(accessToken, projectId, region, ct);
-        logs.Add($"Servidor regional detectado: {baseUrl}");
+        job.AddLog($"Servidor regional detectado: {baseUrl}");
 
         var modelsRoot = Path.Combine(outputDirectory, "Modelos");
         Directory.CreateDirectory(modelsRoot);
@@ -133,6 +148,7 @@ public class TrimbleApiService
             ? new HashSet<string>(selectedFolderIds, StringComparer.OrdinalIgnoreCase)
             : null;
 
+        job.SetProgress("Escaneando carpetas en Trimble Connect...", 8);
         var discoveredFiles = new List<(TrimbleItem File, string RelativeFolder)>();
         await CollectFilesRecursiveAsync(
             baseUrl,
@@ -140,19 +156,52 @@ public class TrimbleApiService
             rootId,
             "",
             targetSet,
-            parentSelected: targetSet == null || targetSet.Contains(rootId),
             allowedExtensions,
             discoveredFiles,
             ct);
 
-        logs.Add($"Archivos coincidentes encontrados en Trimble Connect: {discoveredFiles.Count}");
+        int omittedDuplicates = 0;
+        if (preferLightweight && discoveredFiles.Count > 0)
+        {
+            var lightweightKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var (f, relFolder) in discoveredFiles)
+            {
+                var ext = Path.GetExtension(f.Name);
+                if (LightweightExts.Contains(ext))
+                {
+                    var key = $"{relFolder}|{Path.GetFileNameWithoutExtension(f.Name)}";
+                    lightweightKeys.Add(key);
+                }
+            }
+
+            var filtered = new List<(TrimbleItem File, string RelativeFolder)>();
+            foreach (var entry in discoveredFiles)
+            {
+                var ext = Path.GetExtension(entry.File.Name);
+                var key = $"{entry.RelativeFolder}|{Path.GetFileNameWithoutExtension(entry.File.Name)}";
+                if (HeavyNativeExts.Contains(ext) && lightweightKeys.Contains(key))
+                {
+                    omittedDuplicates++;
+                    job.AddLog($"[Omitido nativo duplicado] {Path.Combine(entry.RelativeFolder, entry.File.Name)} (ya existe versión ligera .nwc/.ifc)");
+                    continue;
+                }
+                filtered.Add(entry);
+            }
+            discoveredFiles = filtered;
+        }
+
+        job.AddLog($"Archivos a procesar: {discoveredFiles.Count}" + (omittedDuplicates > 0 ? $" ({omittedDuplicates} nativos pesados omitidos por tener versión ligera)" : ""));
 
         int downloaded = 0;
         int skipped = 0;
         var localFiles = new List<string>();
+        int total = discoveredFiles.Count;
+        int maxDownloadPct = willFederate ? 55 : 98;
 
-        foreach (var (file, relFolder) in discoveredFiles)
+        for (int idx = 0; idx < total; idx++)
         {
+            ct.ThrowIfCancellationRequested();
+            var (file, relFolder) = discoveredFiles[idx];
             var safeFileName = SanitizePathSegment(file.Name);
             var relativePath = string.IsNullOrEmpty(relFolder)
                 ? safeFileName
@@ -161,13 +210,16 @@ public class TrimbleApiService
 
             Directory.CreateDirectory(Path.GetDirectoryName(localPath)!);
 
+            var pct = total == 0 ? maxDownloadPct : 10 + (int)((idx + 1) * (maxDownloadPct - 10) / (double)total);
+            job.SetProgress($"Verificando/Descargando {idx + 1}/{total}: {file.Name}", pct);
+
             if (manifest.TryGetValue(file.Id, out var prev) &&
                 File.Exists(localPath) &&
                 IsUnchanged(prev, file))
             {
                 skipped++;
                 localFiles.Add(localPath);
-                logs.Add($"[Sin cambios] {relativePath}");
+                job.SetCounts(downloaded, skipped, omittedDuplicates, total);
                 continue;
             }
 
@@ -194,11 +246,15 @@ public class TrimbleApiService
 
             downloaded++;
             localFiles.Add(localPath);
-            logs.Add($"[Descargado] {relativePath}");
+            job.SetCounts(downloaded, skipped, omittedDuplicates, total);
+            job.AddLog($"[Descargado {idx + 1}/{total}] {relativePath}");
         }
 
+        if (skipped > 0)
+            job.AddLog($"Se omitieron {skipped} archivos que ya estaban actualizados en tu PC (sin cambios).");
+
         SaveManifest(manifestPath, manifest);
-        return (downloaded, skipped, localFiles);
+        return localFiles;
     }
 
     private async Task CollectFilesRecursiveAsync(
@@ -207,11 +263,11 @@ public class TrimbleApiService
         string folderId,
         string relativeFolder,
         HashSet<string>? targetFolderIds,
-        bool parentSelected,
         HashSet<string> allowedExtensions,
         List<(TrimbleItem File, string RelativeFolder)> acc,
         CancellationToken ct)
     {
+        ct.ThrowIfCancellationRequested();
         var items = await GetFolderItemsAsync(baseUrl, accessToken, folderId, ct);
         var includeThisFolder = targetFolderIds == null || targetFolderIds.Contains(folderId);
 
@@ -229,7 +285,6 @@ public class TrimbleApiService
                     item.Id,
                     nextRel,
                     targetFolderIds,
-                    parentSelected || includeThisFolder,
                     allowedExtensions,
                     acc,
                     ct);
