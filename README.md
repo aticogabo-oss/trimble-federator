@@ -1,5 +1,7 @@
 # Trimble Federation Gabotoxic
 
+![Trimble Federation Gabotoxic](./assets/banner.jpg)
+
 > **Extensión personalizada para Trimble Connect Web + Agente Local de Windows (.NET)** para descargar modelos de forma limpia (**sin archivos duplicados** ni *Trimble Connect Sync*) y generar automáticamente el **modelo federado en Autodesk Navisworks (2024, 2025, 2026, 2027+)**.
 
 ---
