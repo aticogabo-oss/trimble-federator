@@ -1,15 +1,20 @@
 <Project Sdk="Microsoft.NET.Sdk.Web">
 
   <PropertyGroup>
-    <TargetFramework>net11.0</TargetFramework>
+    <TargetFramework>net10.0</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <AssemblyName>TrimbleFederatorAgent</AssemblyName>
-    <Version>1.0.1</Version>
+    <Version>1.2.0</Version>
+    <!-- Clipper2 (vendorizado) trae su propio HashCode y avisos de nulabilidad -->
+    <NoWarn>$(NoWarn);CS8600;CS8601;CS8602;CS8603;CS8604;CS8618;CS8625;CS0436</NoWarn>
   </PropertyGroup>
 
   <ItemGroup>
     <Content Include="..\web\**\*.*" Link="wwwroot\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="Services\Cad\tfed_core.lsp" Link="lisp\tfed_core.lsp" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\plugins\TFedNavisExtract\*.cs;..\plugins\TFedNavisExtract\*.csproj" Link="plugins-src\TFedNavisExtract\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="ThirdParty\Clipper2\LICENSE.txt" Link="licenses\Clipper2-LICENSE.txt" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
 </Project>

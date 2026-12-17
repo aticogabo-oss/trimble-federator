@@ -4,3 +4,5 @@ agent/publish/
 agent/dist*/
 .vs/
 *.user
+plugins/**/bin/
+plugins/**/obj/
