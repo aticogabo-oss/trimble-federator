@@ -10,8 +10,9 @@ $manifestPath = Join-Path $PSScriptRoot "web\manifest.json"
 $manifest = [ordered]@{
     title       = "Trimble Federation Gabotoxic"
     icon        = "$baseUrl/icon.svg"
-    url         = "$baseUrl/index.html"
+    url         = "$baseUrl/index.html?v=6"
     description = "Descarga limpia sin duplicados desde Trimble Connect y federación automática para Navisworks (2024-2027+)."
+    extensionType = @("project")
     enabled     = $true
 }
 

@@ -1,10 +1,39 @@
 namespace TrimbleFederatorAgent.Models;
 
-public record NavisworksInstallation(string Name, string RunnerPath, int Year);
+public record NavisworksInstallation(string Name, string RunnerPath, int Year)
+{
+    public string InstallDir => Path.GetDirectoryName(RunnerPath) ?? string.Empty;
+    public string RoamerPath => Path.Combine(InstallDir, "Roamer.exe");
+}
+
+public record AutocadInstallation(string Name, string ConsolePath, int Year);
 
 public record FoldersRequest(string AccessToken, string ProjectId, string? Region);
 
-public record FolderItemDto(string Id, string Name, string Path);
+public record FolderItemDto(string Id, string Name, string Path, string? ParentId);
+
+public record FileItemDto(
+    string Id,
+    string Name,
+    string FolderId,
+    string FolderPath,
+    string Extension,
+    long? Size,
+    string? ModifiedOn);
+
+public record CadOutputOptions(
+    bool Solids3d = false,
+    bool Flatshot = false,
+    List<string>? FlatshotViews = null,
+    bool Plan2d = false,
+    bool IncludeHiddenLines = false,
+    bool KeepRealCoordinates = true,
+    string? AutocadConsolePath = null,
+    bool ReuseExtraction = true
+)
+{
+    public bool Any => Solids3d || Flatshot || Plan2d;
+}
 
 public record RunJobRequest(
     string AccessToken,
@@ -18,7 +47,9 @@ public record RunJobRequest(
     string? NavisworksRunnerPath,
     bool Federate,
     bool OpenAfter,
-    bool PreferLightweight = true
+    bool PreferLightweight = true,
+    List<string>? FileIds = null,
+    CadOutputOptions? Cad = null
 );
 
 public record TrimbleItem(
@@ -27,7 +58,9 @@ public record TrimbleItem(
     string Type,
     string? VersionId,
     string? Md5,
-    string? ParentId
+    string? ParentId,
+    long? Size = null,
+    string? ModifiedOn = null
 );
 
 public record SyncManifestEntry(
@@ -50,5 +83,6 @@ public record JobStatusDto(
     int TotalFiles,
     string? FederatedOutputPath,
     string? Error,
-    List<string> Logs
+    List<string> Logs,
+    List<string> OutputFiles
 );

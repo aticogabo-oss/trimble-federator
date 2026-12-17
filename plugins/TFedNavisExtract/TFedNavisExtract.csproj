@@ -1,0 +1,41 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Plugin de Navisworks que usa el Agente para leer la geometría del modelo federado.
+    El Agente lo compila solo, la primera vez, contra la versión de Navisworks instalada:
+      dotnet build TFedNavisExtract.csproj -c Release -p:NavisworksDir="C:\Program Files\Autodesk\Navisworks Manage 2025\"
+    Navisworks 2024-2026 usan .NET Framework 4.8. Si una versión futura usa .NET 8+,
+    el Agente reintenta con -p:TargetFramework=net8.0-windows.
+  -->
+
+  <PropertyGroup>
+    <TargetFramework>net48</TargetFramework>
+    <AssemblyName>TFedNavisExtract</AssemblyName>
+    <RootNamespace>TFedNavisExtract</RootNamespace>
+    <LangVersion>latest</LangVersion>
+    <Nullable>disable</Nullable>
+    <PlatformTarget>x64</PlatformTarget>
+    <GenerateAssemblyInfo>true</GenerateAssemblyInfo>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+    <CopyLocalLockFileAssemblies>false</CopyLocalLockFileAssemblies>
+    <NavisworksDir Condition="'$(NavisworksDir)' == ''">C:\Program Files\Autodesk\Navisworks Manage 2025\</NavisworksDir>
+    <NavisworksDir Condition="!HasTrailingSlash('$(NavisworksDir)')">$(NavisworksDir)\</NavisworksDir>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Reference Include="Autodesk.Navisworks.Api">
+      <HintPath>$(NavisworksDir)Autodesk.Navisworks.Api.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="Autodesk.Navisworks.ComApi">
+      <HintPath>$(NavisworksDir)Autodesk.Navisworks.ComApi.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="Autodesk.Navisworks.Interop.ComApi">
+      <HintPath>$(NavisworksDir)Autodesk.Navisworks.Interop.ComApi.dll</HintPath>
+      <Private>false</Private>
+      <EmbedInteropTypes>false</EmbedInteropTypes>
+    </Reference>
+  </ItemGroup>
+
+</Project>

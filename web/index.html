@@ -140,21 +140,76 @@
       transition: width 0.25s ease;
     }
     .folder-list {
-      max-height: 220px;
+      max-height: 420px;
       overflow-y: auto;
       border: 1px solid var(--border);
       border-radius: 6px;
-      padding: 8px;
+      padding: 6px 8px;
       background: #fafbfd;
     }
-    .folder-item {
+    .tree-toolbar {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+      flex-wrap: wrap;
+      margin-bottom: 8px;
+    }
+    .tree-toolbar input[type="text"] { flex: 1 1 220px; width: auto; }
+    .tree-summary { font-size: 12px; color: var(--muted); margin-left: auto; }
+    .tree-empty { color: var(--muted); padding: 8px; }
+    .tree-node > .tree-children {
+      display: none;
+      margin-left: 18px;
+      border-left: 1px dashed #d3dbe4;
+      padding-left: 6px;
+    }
+    .tree-node.open > .tree-children { display: block; }
+    .tree-row {
       display: flex;
       align-items: center;
-      gap: 8px;
-      padding: 5px 6px;
+      gap: 6px;
+      padding: 3px 4px;
       border-radius: 4px;
     }
-    .folder-item:hover { background: #eef3f8; }
+    .tree-row:hover, .tree-file:hover { background: #eef3f8; }
+    .twisty {
+      width: 20px;
+      padding: 0;
+      background: transparent;
+      color: var(--muted);
+      font-size: 12px;
+    }
+    .folder-name { font-weight: 600; cursor: pointer; }
+    .folder-count { font-size: 11px; color: var(--muted); }
+    .tree-file {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 2px 4px 2px 26px;
+      margin: 0;
+      font-size: 13px;
+      font-weight: 400;
+      color: var(--text);
+      border-radius: 4px;
+      cursor: pointer;
+    }
+    .file-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .file-meta { margin-left: auto; font-size: 11px; color: var(--muted); white-space: nowrap; }
+    .cad-options { display: flex; flex-direction: column; gap: 2px; }
+    .cad-sub { margin: 2px 0 6px 26px; }
+    .cad-sub.disabled { opacity: 0.45; pointer-events: none; }
+    .cad-hint { font-size: 12px; color: var(--muted); margin: 6px 0 0; }
+    .outputs-box {
+      display: none;
+      margin-top: 10px;
+      background: var(--ok-bg);
+      color: var(--ok);
+      border-radius: 8px;
+      padding: 10px 12px;
+      font-size: 13px;
+    }
+    .outputs-box ul { margin: 6px 0 0; padding-left: 18px; }
+    .outputs-box code { color: var(--text); }
     .ext-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
     .chip {
       display: inline-flex;
@@ -225,16 +280,23 @@
 
     <div class="card">
       <h2>
-        1. Carpetas del Proyecto
+        1. Carpetas y archivos del proyecto
         <span style="display:flex; gap:6px;">
           <button id="btnSelectAll" class="secondary" type="button">Todas</button>
           <button id="btnSelectNone" class="secondary" type="button">Ninguna</button>
           <button id="btnLoadFolders" class="secondary" type="button">Actualizar</button>
         </span>
       </h2>
-      <div id="folderList" class="folder-list">
-        <div style="color:#5b6877; padding:8px;">Pulsa "Cargar / Actualizar Carpetas" para listar las carpetas de Trimble Connect.</div>
+      <div class="tree-toolbar">
+        <input id="treeFilter" type="text" placeholder="Buscar archivo por nombre (ej. TUB, 10-PL-001)..." />
+        <button id="btnExpandAll" class="secondary" type="button">Desplegar todo</button>
+        <button id="btnCollapseAll" class="secondary" type="button">Plegar todo</button>
+        <span id="treeSummary" class="tree-summary"></span>
       </div>
+      <div id="folderList" class="folder-list">
+        <div class="tree-empty">Las carpetas aparecen cuando Trimble Connect confirma tu sesión.</div>
+      </div>
+      <p class="cad-hint">Despliega cada carpeta con la flecha y desmarca los archivos que no quieras bajar. La selección se recuerda por proyecto.</p>
 
       <div style="margin-top:12px;">
         <label>Formatos de modelo a incluir:</label>
@@ -286,6 +348,43 @@
         Abrir automáticamente el modelo federado en Navisworks al finalizar
       </label>
 
+    </div>
+
+    <div class="card">
+      <h2>3. Salidas para AutoCAD (opcional)</h2>
+      <div class="cad-options">
+        <label class="checkbox-inline"><input id="cadSolids" type="checkbox" />
+          DWG 3D: cada objeto como 3D Solid (sin mallas, polyface ni polymesh)</label>
+        <label class="checkbox-inline"><input id="cadFlatshot" type="checkbox" />
+          Flatshot: vistas 2D proyectadas del modelo, con líneas ocultas removidas</label>
+        <div id="cadViews" class="ext-chips cad-sub disabled">
+          <label class="chip"><input type="checkbox" value="planta" checked /> Planta</label>
+          <label class="chip"><input type="checkbox" value="frontal" checked /> Frontal (S)</label>
+          <label class="chip"><input type="checkbox" value="posterior" /> Posterior (N)</label>
+          <label class="chip"><input type="checkbox" value="izquierda" /> Izquierda (O)</label>
+          <label class="chip"><input type="checkbox" value="derecha" checked /> Derecha (E)</label>
+          <label class="chip"><input type="checkbox" value="iso_se" checked /> Iso SE</label>
+          <label class="chip"><input type="checkbox" value="iso_so" /> Iso SO</label>
+          <label class="chip"><input type="checkbox" value="iso_ne" /> Iso NE</label>
+          <label class="chip"><input type="checkbox" value="iso_no" /> Iso NO</label>
+        </div>
+        <label class="checkbox-inline"><input id="cadPlan2d" type="checkbox" />
+          Planta 2D: solo la vista de planta, en coordenadas reales</label>
+        <label class="checkbox-inline"><input id="cadHidden" type="checkbox" />
+          Incluir líneas ocultas en 2D (capa "&lt;modelo&gt; OCULTO", línea HIDDEN)</label>
+        <label class="checkbox-inline"><input id="cadRealCoords" type="checkbox" checked />
+          Mantener coordenadas reales (UTM) en el DWG 3D</label>
+      </div>
+      <div class="grid" style="margin-top:10px;">
+        <div>
+          <label for="acadVersion">AutoCAD para generar los DWG</label>
+          <select id="acadVersion">
+            <option value="">Detectando versiones...</option>
+          </select>
+        </div>
+      </div>
+      <p id="cadNotice" class="cad-hint"></p>
+
       <div class="btn-row">
         <button id="btnFederate" class="primary" type="button" disabled>Descargar Limpio y Federar en Navisworks</button>
         <button id="btnDownloadOnly" class="secondary" type="button" disabled>Solo Descargar (Sin Federar)</button>
@@ -295,7 +394,7 @@
     </div>
 
     <div class="card">
-      <h2>3. Registro de Actividad (En Vivo)</h2>
+      <h2>4. Registro de Actividad (En Vivo)</h2>
       <div id="progressWrap" class="progress-wrap">
         <div class="progress-meta">
           <span id="progressStage">Preparando...</span>
@@ -306,9 +405,10 @@
         </div>
       </div>
       <div id="logBox" class="log-box">Listo. Esperando conexión con Trimble Connect y el Agente Local...</div>
+      <div id="outputsBox" class="outputs-box"></div>
     </div>
   </div>
 
-  <script src="./app.js?v=5"></script>
+  <script src="./app.js?v=6"></script>
 </body>
 </html>

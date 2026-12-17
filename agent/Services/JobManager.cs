@@ -21,6 +21,18 @@ public class JobState
     private string? _error;
     private Process? _activeProcess;
     private readonly List<string> _logs = [];
+    private readonly List<string> _outputs = [];
+
+    public void AddOutput(string path)
+    {
+        lock (_lock)
+        {
+            if (!_outputs.Contains(path, StringComparer.OrdinalIgnoreCase))
+                _outputs.Add(path);
+        }
+    }
+
+    public bool IsCancellationRequested => Cts.IsCancellationRequested;
 
     public void AddLog(string message)
     {
@@ -122,7 +134,8 @@ public class JobState
                 _totalFiles,
                 _federatedPath,
                 _error,
-                slice);
+                slice,
+                _outputs.ToList());
         }
     }
 }

@@ -17,6 +17,12 @@
   - Botón **Cancelar Proceso** para detener la descarga o Navisworks al instante.
   - **Modo rápido:** omite automáticamente archivos `.rvt` / `.dwg` pesados si ya existe su versión ligera (`.nwc` / `.ifc`) en la misma carpeta.
   - Soporte para salida en **`.nwd`** (compartible) o **`.nwf`** (ultra rápido para coordinación diaria).
+- **Árbol de carpetas desplegable (`v1.2.0`):** cada carpeta se abre y muestra sus archivos con casilla propia. Puedes desmarcar archivos sueltos (por ejemplo, un DWG de `10. Tuberías`) sin apagar todo el formato. La selección se guarda por proyecto y hay buscador por nombre.
+- **Salidas para AutoCAD (`v1.2.0`):**
+  - **DWG 3D con 3D Solid:** cada objeto del federado se convierte en `3DSOLID`. No quedan mallas, polyface ni polymesh; lo que no cierra como sólido se descarta y se informa en el registro.
+  - **Flatshot:** vistas 2D proyectadas (planta, 4 elevaciones y 4 isométricas) con líneas ocultas removidas y, si quieres, dibujadas en capa `OCULTO`.
+  - **Planta 2D:** solo la vista de planta, en coordenadas reales.
+  - Capas por archivo de origen (disciplina). Sin AutoCAD instalado se entregan DXF.
 
 ---
 
@@ -27,7 +33,8 @@
 | **Sistema operativo** | Windows 10 u 11 (64 bits) |
 | **Trimble Connect** | Cuenta con acceso al proyecto (rol *Project Admin* para instalar la extensión una sola vez; cualquier miembro del proyecto puede usarla después) |
 | **Autodesk Navisworks** | Navisworks Manage o Simulate 2024, 2025, 2026, 2027 o superior *(opcional si solo deseas descargar archivos sin federar)* |
-| **Runtime (.NET)** | [.NET Runtime / SDK](https://dotnet.microsoft.com/download) si ejecutas la `.dll`, o **ninguno** si usas el `.exe` autocontenido |
+| **Autodesk AutoCAD** | AutoCAD (no LT) 2024 o superior, incluido AutoCAD con Plant 3D *(solo para las salidas DWG; sin AutoCAD se entregan DXF)* |
+| **Runtime (.NET)** | [SDK de .NET 10](https://dotnet.microsoft.com/download) para `dotnet run` y para compilar, la primera vez, el lector de geometría de Navisworks; **ninguno** si usas el `.exe` autocontenido con la carpeta `plugins` ya compilada |
 
 ---
 
@@ -52,7 +59,7 @@ Clona o descarga este repositorio y ejecuta en PowerShell:
 ```powershell
 git clone https://github.com/aticogabo-oss/trimble-federator.git
 cd trimble-federator\agent
-dotnet run
+dotnet run -c Release
 ```
 
 O compila un ejecutable portátil `.exe` para compartir con tu equipo (sin requerir .NET instalado en otras PCs):
@@ -69,7 +76,16 @@ El agente quedará escuchando en `http://localhost:5179`.
 2. Pulsa el botón azul **Abrir Consola Local en mi PC (Recomendado)** (esto evita bloqueos de red local en Edge/Chrome).
 3. En la pestaña local (`http://localhost:5179`) verás ambos indicadores en verde (**Trimble: Sesión recibida** y **Agente PC: Conectado**) junto con tu versión de Navisworks detectada.
 4. Selecciona las carpetas/disciplinas, formatos (`.nwc`, `.nwd`, `.ifc`, `.rvt`, `.dwg`), carpeta destino y formato de salida (`.nwd` o `.nwf`).
-5. Pulsa **Descargar Limpio y Federar en Navisworks**.
+5. Si necesitas AutoCAD, en la sección **3. Salidas para AutoCAD** marca DWG 3D, Flatshot (y sus vistas) o Planta 2D.
+6. Pulsa **Descargar Limpio y Federar en Navisworks** (o **Descargar, Federar y Generar DWG** si marcaste salidas AutoCAD).
+
+### Cómo se generan los DWG
+1. Navisworks abre el federado sin interfaz (`Roamer.exe -NoGui`) y el plugin `TFedNavisExtract` guarda la geometría de cada objeto en `CAD\<federado>.tfmesh`. El plugin se compila solo la primera vez contra tu versión de Navisworks (necesita el SDK de .NET).
+2. El Agente limpia cada malla, separa cuerpos sueltos y tapa agujeros planos (extremos de tubería).
+3. AutoCAD Core Console (`accoreconsole.exe`) convierte cada cuerpo con `MESHSMOOTH` + `CONVTOSOLID` y devuelve el modelo a sus coordenadas UTM.
+4. Flatshot y planta se calculan en el Agente (proyección + líneas ocultas con Clipper2) y AutoCAD los guarda como DWG.
+
+Todo queda en `<carpeta de descarga>\CAD`. Para probar solo la parte CAD con una escena de ejemplo: `TrimbleFederatorAgent.exe --autoprueba C:\TrimbleFederado\Autoprueba`.
 
 ---
 
@@ -89,13 +105,16 @@ trimble-federator/
 │   ├── index.html                    # Interfaz de usuario (Trimble Connect + consola local)
 │   ├── app.js                        # Lógica WorkspaceAPI + monitoreo en vivo del agente
 │   └── icon.svg                      # Ícono oficial de la extensión
-├── agent/                            # Agente Local de Windows en C# (.NET)
+├── agent/                            # Agente Local de Windows en C# (.NET 10)
 │   ├── Program.cs                    # API local (localhost:5179) con jobs async y cancelación
 │   ├── Models/ApiModels.cs           # Modelos de datos y estado de progreso
+│   ├── ThirdParty/Clipper2/          # Recorte de polígonos (Boost License) para flatshot
 │   └── Services/
-│       ├── TrimbleApiService.cs      # Cliente REST multi-región + control versionId/md5
+│       ├── TrimbleApiService.cs      # Cliente REST multi-región + árbol de archivos + versionId/md5
 │       ├── NavisworksService.cs      # Autodetección 2024-2027+ y FiletoolsTaskRunner.exe
-│       └── JobManager.cs             # Gestión de trabajos en segundo plano y cancelación
+│       ├── JobManager.cs             # Gestión de trabajos en segundo plano y cancelación
+│       └── Cad/                      # Salidas AutoCAD: extracción, 3D Solid, flatshot, planta 2D
+├── plugins/TFedNavisExtract/         # Plugin de Navisworks que extrae la geometría
 ├── .github/workflows/pages.yml       # Despliegue automático a GitHub Pages
 ├── set-github-url.ps1                # Script para personalizar el manifest con tu usuario GitHub
 ├── GUIA_INSTALACION_Y_USO.md         # Instructivo detallado para usuarios finales
@@ -109,6 +128,8 @@ trimble-federator/
 - [x] Federación automática multi-versión en **Navisworks Manage / Simulate (2024–2027+)**
 - [x] Progreso en vivo, cancelación y filtro inteligente de versiones ligeras
 - [ ] Add-in de federación automática para **Autodesk Revit**
+- [x] Árbol de carpetas desplegable con selección por archivo
+- [x] Salidas AutoCAD: DWG 3D Solid, Flatshot y Planta 2D
 - [ ] Plugin de federación por Xrefs para **AutoCAD Plant 3D**
 
 ---

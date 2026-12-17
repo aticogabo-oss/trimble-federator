@@ -88,7 +88,7 @@ public class TrimbleApiService
             $"No se pudo obtener la carpeta raíz del proyecto {projectId} en Trimble Connect. {lastError?.Message}");
     }
 
-    public async Task<List<FolderItemDto>> ListAllFoldersAsync(
+    public async Task<(List<FolderItemDto> Folders, List<FileItemDto> Files)> ListTreeAsync(
         string accessToken,
         string projectId,
         string? region,
@@ -97,28 +97,44 @@ public class TrimbleApiService
         var (baseUrl, rootId) = await ResolveProjectRootAsync(accessToken, projectId, region, ct);
         var folders = new List<FolderItemDto>
         {
-            new(rootId, "Raíz del Proyecto", "/")
+            new(rootId, "Raíz del Proyecto", "/", null)
         };
+        var files = new List<FileItemDto>();
 
-        await CollectFoldersRecursiveAsync(baseUrl, accessToken, rootId, "", folders, ct);
-        return folders;
+        await CollectTreeRecursiveAsync(baseUrl, accessToken, rootId, "", folders, files, ct);
+        return (folders, files);
     }
 
-    private async Task CollectFoldersRecursiveAsync(
+    private async Task CollectTreeRecursiveAsync(
         string baseUrl,
         string accessToken,
         string folderId,
         string currentPath,
-        List<FolderItemDto> acc,
+        List<FolderItemDto> folders,
+        List<FileItemDto> files,
         CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
         var items = await GetFolderItemsAsync(baseUrl, accessToken, folderId, ct);
+        var folderPath = string.IsNullOrEmpty(currentPath) ? "/" : currentPath;
+
+        foreach (var item in items.Where(i => string.Equals(i.Type, "FILE", StringComparison.OrdinalIgnoreCase)))
+        {
+            files.Add(new FileItemDto(
+                item.Id,
+                item.Name,
+                folderId,
+                folderPath,
+                Path.GetExtension(item.Name).ToLowerInvariant(),
+                item.Size,
+                item.ModifiedOn));
+        }
+
         foreach (var item in items.Where(i => string.Equals(i.Type, "FOLDER", StringComparison.OrdinalIgnoreCase)))
         {
             var path = string.IsNullOrEmpty(currentPath) ? $"/{item.Name}" : $"{currentPath}/{item.Name}";
-            acc.Add(new FolderItemDto(item.Id, item.Name, path));
-            await CollectFoldersRecursiveAsync(baseUrl, accessToken, item.Id, path, acc, ct);
+            folders.Add(new FolderItemDto(item.Id, item.Name, path, folderId));
+            await CollectTreeRecursiveAsync(baseUrl, accessToken, item.Id, path, folders, files, ct);
         }
     }
 
@@ -127,6 +143,7 @@ public class TrimbleApiService
         string projectId,
         string? region,
         List<string>? selectedFolderIds,
+        List<string>? selectedFileIds,
         HashSet<string> allowedExtensions,
         bool preferLightweight,
         string outputDirectory,
@@ -144,9 +161,16 @@ public class TrimbleApiService
         var manifestPath = Path.Combine(outputDirectory, ".trimble_federator_state.json");
         var manifest = LoadManifest(manifestPath);
 
-        var targetSet = selectedFolderIds is { Count: > 0 }
+        // Si llega una lista de archivos (árbol desplegable), manda sobre la selección por carpeta.
+        var fileSet = selectedFileIds != null
+            ? new HashSet<string>(selectedFileIds, StringComparer.OrdinalIgnoreCase)
+            : null;
+        var targetSet = fileSet == null && selectedFolderIds is { Count: > 0 }
             ? new HashSet<string>(selectedFolderIds, StringComparer.OrdinalIgnoreCase)
             : null;
+
+        if (fileSet != null)
+            job.AddLog($"Selección por archivo: {fileSet.Count} archivos marcados en el árbol.");
 
         job.SetProgress("Escaneando carpetas en Trimble Connect...", 8);
         var discoveredFiles = new List<(TrimbleItem File, string RelativeFolder)>();
@@ -156,6 +180,7 @@ public class TrimbleApiService
             rootId,
             "",
             targetSet,
+            fileSet,
             allowedExtensions,
             discoveredFiles,
             ct);
@@ -196,7 +221,7 @@ public class TrimbleApiService
         int skipped = 0;
         var localFiles = new List<string>();
         int total = discoveredFiles.Count;
-        int maxDownloadPct = willFederate ? 55 : 98;
+        int maxDownloadPct = willFederate ? 45 : 98;
 
         for (int idx = 0; idx < total; idx++)
         {
@@ -263,13 +288,14 @@ public class TrimbleApiService
         string folderId,
         string relativeFolder,
         HashSet<string>? targetFolderIds,
+        HashSet<string>? targetFileIds,
         HashSet<string> allowedExtensions,
         List<(TrimbleItem File, string RelativeFolder)> acc,
         CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
         var items = await GetFolderItemsAsync(baseUrl, accessToken, folderId, ct);
-        var includeThisFolder = targetFolderIds == null || targetFolderIds.Contains(folderId);
+        var includeThisFolder = targetFileIds != null || targetFolderIds == null || targetFolderIds.Contains(folderId);
 
         foreach (var item in items)
         {
@@ -285,12 +311,16 @@ public class TrimbleApiService
                     item.Id,
                     nextRel,
                     targetFolderIds,
+                    targetFileIds,
                     allowedExtensions,
                     acc,
                     ct);
             }
             else if (string.Equals(item.Type, "FILE", StringComparison.OrdinalIgnoreCase) && includeThisFolder)
             {
+                if (targetFileIds != null && !targetFileIds.Contains(item.Id))
+                    continue;
+
                 var ext = Path.GetExtension(item.Name).ToLowerInvariant();
                 if (allowedExtensions.Count == 0 || allowedExtensions.Contains(ext))
                 {

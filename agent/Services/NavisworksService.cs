@@ -50,7 +50,8 @@ public class NavisworksService
         string outputFormat,
         bool openAfter,
         JobState job,
-        CancellationToken ct = default)
+        CancellationToken ct = default,
+        int maxPercent = 95)
     {
         if (string.IsNullOrWhiteSpace(runnerPath) || !File.Exists(runnerPath))
             throw new InvalidOperationException("No se encontró FiletoolsTaskRunner.exe de Navisworks en la ruta seleccionada.");
@@ -78,7 +79,8 @@ public class NavisworksService
         var args = $"/i \"{listFilePath}\" /of \"{federatedPath}\" /over /lang es-ES";
         var navisName = Path.GetFileName(Path.GetDirectoryName(runnerPath)) ?? "Navisworks";
 
-        job.SetProgress($"Iniciando {navisName} ({inputFiles.Count} modelos)...", 58);
+        var startPct = Math.Min(maxPercent - 2, 47);
+        job.SetProgress($"Iniciando {navisName} ({inputFiles.Count} modelos)...", startPct);
         job.AddLog($"Ejecutando {navisName} Batch Runner sobre {inputFiles.Count} modelos -> {federatedPath}");
 
         var psi = new ProcessStartInfo
@@ -116,7 +118,7 @@ public class NavisworksService
                             if (writeUtc >= startedAtUtc && seenCaches.Add(nwc))
                             {
                                 var rel = Path.GetRelativePath(modelsRoot, nwc);
-                                var pct = Math.Min(95, 58 + (int)(seenCaches.Count * 35.0 / Math.Max(1, inputFiles.Count)));
+                                var pct = Math.Min(maxPercent, startPct + (int)(seenCaches.Count * (maxPercent - startPct) / (double)Math.Max(1, inputFiles.Count)));
                                 job.SetProgress($"Navisworks convirtiendo ({seenCaches.Count}/{inputFiles.Count}): {Path.GetFileName(rel)}", pct);
                                 job.AddLog($"[Navisworks caché] {rel}");
                             }
@@ -125,7 +127,7 @@ public class NavisworksService
 
                     if (seenCaches.Count == 0 && elapsed.Elapsed.TotalSeconds >= 10)
                     {
-                        job.SetProgress($"Navisworks ensamblando {inputFiles.Count} modelos ({(int)elapsed.Elapsed.TotalSeconds}s)...", 75);
+                        job.SetProgress($"Navisworks ensamblando {inputFiles.Count} modelos ({(int)elapsed.Elapsed.TotalSeconds}s)...", Math.Max(startPct, maxPercent - 5));
                     }
 
                     await Task.Delay(2000, monitorCts.Token);
@@ -164,19 +166,22 @@ public class NavisworksService
         job.AddLog($"Federación completada ({sizeMb:F1} MB): {federatedPath}");
 
         if (openAfter)
-        {
-            try
-            {
-                Process.Start(new ProcessStartInfo(federatedPath) { UseShellExecute = true });
-                job.AddLog("Abriendo el modelo federado en Navisworks...");
-            }
-            catch (Exception ex)
-            {
-                job.AddLog($"Aviso: el archivo se creó, pero no se pudo abrir automáticamente ({ex.Message}).");
-            }
-        }
+            OpenFile(federatedPath, job);
 
         return federatedPath;
+    }
+
+    public static void OpenFile(string path, JobState job)
+    {
+        try
+        {
+            Process.Start(new ProcessStartInfo(path) { UseShellExecute = true });
+            job.AddLog("Abriendo el modelo federado en Navisworks...");
+        }
+        catch (Exception ex)
+        {
+            job.AddLog($"Aviso: el archivo se creó, pero no se pudo abrir automáticamente ({ex.Message}).");
+        }
     }
 
     private static string SanitizeFileName(string name)
